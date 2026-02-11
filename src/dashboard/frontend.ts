@@ -247,6 +247,127 @@ export function getDashboardHTML(): string {
     }
     .empty-state p { font-size: 14px; margin-bottom: 8px; }
     .empty-state .hint { font-size: 12px; }
+
+    /* User Cards */
+    .users-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 16px;
+    }
+    .user-card {
+      background: #1c2128;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .user-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .user-card-header:hover { background: #21262d; }
+    .user-card-header .user-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .user-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: #58a6ff;
+    }
+    .user-name { font-size: 14px; font-weight: 600; color: #f0f6fc; }
+    .user-email { font-size: 11px; color: #8b949e; }
+    .user-badges { display: flex; gap: 6px; }
+    .user-badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .user-badge.purchases { background: #1f3a2d; color: #3fb950; }
+    .user-badge.suppressed { background: #3d1f20; color: #f85149; }
+    .user-card-body {
+      display: none;
+      border-top: 1px solid #30363d;
+    }
+    .user-card.expanded .user-card-body { display: block; }
+    .user-card-section {
+      padding: 12px 16px;
+      border-bottom: 1px solid #21262d;
+    }
+    .user-card-section:last-child { border-bottom: none; }
+    .user-card-section h4 {
+      font-size: 11px;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .purchase-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      font-size: 12px;
+    }
+    .purchase-item .p-name { color: #f0f6fc; flex: 1; }
+    .purchase-item .p-cat {
+      color: #8b949e;
+      font-size: 11px;
+      margin: 0 8px;
+    }
+    .purchase-item .p-price {
+      color: #3fb950;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .rec-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 6px 0;
+      border-bottom: 1px solid #21262d;
+    }
+    .rec-item:last-child { border-bottom: none; }
+    .rec-item .rec-info { flex: 1; }
+    .rec-item .rec-title { font-size: 12px; color: #f0f6fc; font-weight: 500; }
+    .rec-item .rec-reason { font-size: 11px; color: #8b949e; margin-top: 2px; }
+    .rec-item .rec-score {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: #21262d;
+      white-space: nowrap;
+      margin-left: 8px;
+    }
+    .rec-item .rec-score.high { color: #3fb950; }
+    .rec-item .rec-score.medium { color: #58a6ff; }
+    .rec-item .rec-score.low { color: #d29922; }
+    .suppressed-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .suppressed-tag {
+      font-size: 11px;
+      padding: 2px 10px;
+      border-radius: 10px;
+      background: #3d1f20;
+      color: #f85149;
+    }
+    .expand-icon {
+      color: #8b949e;
+      font-size: 14px;
+      transition: transform 0.2s;
+    }
+    .user-card.expanded .expand-icon { transform: rotate(180deg); }
   </style>
 </head>
 <body>
@@ -329,6 +450,17 @@ export function getDashboardHTML(): string {
           <p>No push events yet</p>
           <div class="hint">Ads above the threshold will appear here in real-time</div>
         </div>
+      </div>
+    </div>
+
+    <!-- Users Section -->
+    <div class="full-card">
+      <div class="card-title">
+        <span>Users &mdash; Purchase History &amp; Recommendations</span>
+        <span class="refresh-badge" id="users-count"></span>
+      </div>
+      <div class="users-grid" id="users-grid">
+        <div class="empty-state"><p>Loading users...</p></div>
       </div>
     </div>
 
@@ -504,6 +636,100 @@ export function getDashboardHTML(): string {
         }
       } catch { /* ignore */ }
     }, 30000);
+
+    // --- Users Section ---
+    async function loadUsers() {
+      try {
+        const res = await fetch('/api/dashboard/users');
+        if (!res.ok) return;
+        const users = await res.json();
+        renderUsers(users);
+      } catch { /* ignore */ }
+    }
+
+    function renderUsers(users) {
+      const grid = document.getElementById('users-grid');
+      const countEl = document.getElementById('users-count');
+      countEl.textContent = users.length + ' user' + (users.length !== 1 ? 's' : '');
+
+      if (users.length === 0) {
+        grid.innerHTML = '<div class="empty-state"><p>No users yet</p></div>';
+        return;
+      }
+
+      grid.innerHTML = users.map((u, idx) => {
+        const initials = (u.email || '?').substring(0, 2).toUpperCase();
+        const purchaseCount = u.purchases.length;
+        const suppressedCount = u.suppressedCategories.length;
+
+        const purchasesHtml = u.purchases.length > 0
+          ? u.purchases.map(p =>
+              '<div class="purchase-item">' +
+                '<span class="p-name">' + escapeHtml(p.productName) + '</span>' +
+                '<span class="p-cat">' + escapeHtml(p.category) + '</span>' +
+                '<span class="p-price">$' + p.price.toFixed(2) + '</span>' +
+              '</div>'
+            ).join('')
+          : '<div style="font-size:12px;color:#8b949e">No purchases yet</div>';
+
+        const recsHtml = u.recommendations.length > 0
+          ? u.recommendations.map(r => {
+              const scoreClass = r.score >= 0.6 ? 'high' : r.score >= 0.3 ? 'medium' : 'low';
+              const cats = Array.isArray(r.category) ? r.category.join(', ') : r.category;
+              return '<div class="rec-item">' +
+                '<div class="rec-info">' +
+                  '<div class="rec-title">' + escapeHtml(r.title) + '</div>' +
+                  '<div class="rec-reason">' + escapeHtml(cats) + ' &middot; ' + escapeHtml(r.reason || '') + '</div>' +
+                '</div>' +
+                '<div class="rec-score ' + scoreClass + '">' + r.score.toFixed(3) + '</div>' +
+              '</div>';
+            }).join('')
+          : '<div style="font-size:12px;color:#8b949e">No recommendations</div>';
+
+        const suppressedHtml = u.suppressedCategories.length > 0
+          ? '<div class="suppressed-tags">' +
+              u.suppressedCategories.map(c => '<span class="suppressed-tag">' + escapeHtml(c) + '</span>').join('') +
+            '</div>'
+          : '<div style="font-size:12px;color:#8b949e">None</div>';
+
+        return '<div class="user-card" id="user-card-' + idx + '">' +
+          '<div class="user-card-header" onclick="toggleUser(' + idx + ')">' +
+            '<div class="user-info">' +
+              '<div class="user-avatar">' + escapeHtml(initials) + '</div>' +
+              '<div>' +
+                '<div class="user-name">' + escapeHtml(u.email) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px">' +
+              '<span class="user-badge purchases">' + purchaseCount + ' purchase' + (purchaseCount !== 1 ? 's' : '') + '</span>' +
+              (suppressedCount > 0 ? '<span class="user-badge suppressed">' + suppressedCount + ' suppressed</span>' : '') +
+              '<span class="expand-icon">&#9660;</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="user-card-body">' +
+            '<div class="user-card-section">' +
+              '<h4>Purchase History</h4>' +
+              purchasesHtml +
+            '</div>' +
+            '<div class="user-card-section">' +
+              '<h4>Suppressed Categories</h4>' +
+              suppressedHtml +
+            '</div>' +
+            '<div class="user-card-section">' +
+              '<h4>Recommended Products</h4>' +
+              recsHtml +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function toggleUser(idx) {
+      document.getElementById('user-card-' + idx).classList.toggle('expanded');
+    }
+
+    loadUsers();
+    setInterval(loadUsers, 60000);
 
     // --- Connect ---
     connect();

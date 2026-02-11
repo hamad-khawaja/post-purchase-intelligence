@@ -503,6 +503,56 @@ export function createApiRouter(ranker: AdRanker): Router {
   });
 
   /**
+   * GET /api/dashboard/users
+   * Get all users with purchase history and recommended products.
+   */
+  router.get('/dashboard/users', (_req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const users = db.prepare('SELECT id, external_id, email FROM users ORDER BY created_at DESC').all() as any[];
+
+      const result = users.map((user: any) => {
+        const purchases = db.prepare(`
+          SELECT product_name, category, price, purchased_at
+          FROM purchases
+          WHERE user_id = ?
+          ORDER BY purchased_at DESC
+        `).all(user.id) as any[];
+
+        const suppressed = profiler.getSuppressedCategories(user.id);
+
+        let recommendations: any[] = [];
+        try {
+          const rankResult = ranker.rankAndPush(user.id, 5);
+          recommendations = rankResult.ranked.map(r => ({
+            title: r.ad.title,
+            category: JSON.parse(typeof r.ad.targetCategories === 'string' ? r.ad.targetCategories : JSON.stringify(r.ad.targetCategories || [])),
+            score: r.score,
+            reason: r.reason,
+          }));
+        } catch { /* user may have no recommendations */ }
+
+        return {
+          id: user.id,
+          email: user.external_id,
+          purchases: purchases.map((p: any) => ({
+            productName: p.product_name,
+            category: p.category,
+            price: p.price,
+            purchasedAt: p.purchased_at,
+          })),
+          suppressedCategories: suppressed.map(s => s.category),
+          recommendations,
+        };
+      });
+
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  /**
    * PUT /api/dashboard/settings/push-threshold
    * Update the auto-push threshold.
    */

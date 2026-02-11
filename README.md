@@ -262,9 +262,16 @@ The real-time dashboard at `/dashboard` shows:
 - **Complementary Hit Rate** — percentage of shown ads that were complementary
 - **Ranking Distribution** — histogram of ad scores
 - **Live Push Feed** — real-time stream of ads being pushed to users
+- **Users — Purchase History & Recommendations** — expandable user cards with purchase history, suppressed categories, and personalized product recommendations with relevance scores
 - **Category Performance** — per-category breakdown of metrics
 
 The dashboard connects via WebSocket for real-time updates and falls back to HTTP polling.
+
+### Users Panel
+
+![Dashboard Users Panel](dashboard-users.jpg)
+
+Each user card shows their purchase history, suppressed categories, and AI-ranked product recommendations with scores.
 
 ## Configuration
 
